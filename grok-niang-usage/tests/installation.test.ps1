@@ -150,7 +150,7 @@ try{
 
   $global:widgetInstallerTestTasks=@()
   . (Join-Path $moved 'runtime\install-preflight.ps1');. $pluginFile
-  $pluginConfig=@{appDir=$moved;dataDir=(Join-Path $testRoot "it's data");nodePath=(Get-Command node.exe).Source;version='1.0.0'}
+  $pluginConfig=@{appDir=$moved;dataDir=(Join-Path $testRoot "it's data");nodePath=(Get-Command node.exe).Source;version=(Get-Content -LiteralPath (Join-Path $moved 'package.json') -Raw -Encoding UTF8|ConvertFrom-Json).version}
   Install-WidgetHostPlugin $pluginConfig;Assert-WidgetHostPlugin $pluginConfig
   $manifest=Get-Content -LiteralPath (Join-Path $pluginDir '.cursor-plugin\plugin.json') -Raw -Encoding UTF8|ConvertFrom-Json
   $mcp=Get-Content -LiteralPath (Join-Path $pluginDir '.mcp.json') -Raw -Encoding UTF8|ConvertFrom-Json

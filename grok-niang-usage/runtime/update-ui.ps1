@@ -61,6 +61,7 @@ function Tick-WidgetUpdater([long]$Now) {
   if(!$script:updateCleanupChecked -and $Now-ge $script:updateStartedAt+30000 -and !$script:updateProcess){
     $script:updateCleanupChecked=$true;Start-WidgetUpdate 'cleanup'
   }
-  if($script:autoUpdate -and $Now-ge $script:updateStartedAt+30000 -and $Now-ge [long]$state.nextCheckAt -and $state.phase-notin @('source','unpublished')){Start-WidgetUpdate 'automatic'}
+  # 1.0.0 had no update source and stored 'unpublished'; that must not stop later checks.
+  if($script:autoUpdate -and $Now-ge $script:updateStartedAt+30000 -and $Now-ge [long]$state.nextCheckAt -and $state.phase-ne 'source'){Start-WidgetUpdate 'automatic'}
   if($script:context.IsOpen){Update-WidgetUpdateMenu}
 }

@@ -8,10 +8,10 @@ import {fileURLToPath} from 'node:url';
 import {atomicJson} from './usage.mjs';
 
 export const DAY = 86400000;
-// Repository "owner/name" whose GitHub Releases provide updates. It stays null
-// until Grok-Niang has a repository of its own: update checks then do nothing.
+// Repository "owner/name" whose GitHub Releases provide updates. A fork without
+// releases of its own can set it to null: update checks then do nothing.
 // It must never point at GPT-Niang, whose packages are a different program.
-export const releaseSource = {repository:null};
+export const releaseSource = {repository:'Aperfish/grok-niang'};
 const releasePath = () => '/'+releaseSource.repository+'/releases/download/';
 export const releaseApi = () => 'https://api.github.com/repos/'+releaseSource.repository+'/releases/latest';
 const MAX_ZIP = 50 * 1024 * 1024, MAX_EXPANDED = 100 * 1024 * 1024;
@@ -289,7 +289,7 @@ async function performUpdate(config,{mode='manual',agentDir=config.updateAgent??
   const stateFile=path.join(config.dataDir,'update-status.json');
   const state=read(stateFile)??{};const report=value=>atomicJson(stateFile,Object.assign(state,value));
   if(isGitCheckout(config.appDir)){report({phase:'source',message:'源码目录请使用 Git 更新，或另行安装 Release。'});return;}
-  if(!releaseSource.repository && mode!=='cleanup'){report({phase:'unpublished',message:'这个版本没有开启在线更新，请到 GitHub 查看新版。'});return;}
+  if(!releaseSource.repository && mode!=='cleanup'){report({phase:'unpublished',message:'这个版本没有开启在线更新，请到 GitHub 查看新版。',nextCheckAt:Date.now()+DAY});return;}
   if(Date.now()<(state.retryAfterAt??0)){report({phase:'rate-limited',message:'GitHub 限流，请在允许重试的时间之后检查。'});return;}
   if(automatic && (!updatePreferences(config.dataDir).automatic || (mode==='automatic' && Date.now()<(state.nextCheckAt??0))))return;
   let lock,jobDir;

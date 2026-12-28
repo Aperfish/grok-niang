@@ -12,7 +12,7 @@
 - `runtime/completion-hook.mjs` / `completion-monitor.mjs`：回答结束提醒。
 - `runtime/mcp.mjs`：只读额度查询工具 `get_grok_build_usage`。
 - `runtime/supervisor.ps1`：打开 Grok Build 时自动显示挂件。
-- `runtime/update.mjs`：在线更新。设置 `releaseSource.repository` 之前不会联网。
+- `runtime/update.mjs`：在线更新，来源是 `releaseSource.repository` 的 GitHub Releases。
 
 测试（安装包里没有测试文件，请使用源码仓库）：
 

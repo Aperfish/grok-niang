@@ -246,6 +246,13 @@ try {
   $script:updateStartedAt=$now-30000;$script:updateLastTick=0
   Tick-WidgetUpdater $now
   Assert ($script:startedModes.Count-eq 1 -and $script:startedModes[0]-eq 'cleanup') 'startup retries cleanup even when automatic updates are disabled'
+  $script:startedModes.Clear();$script:autoUpdate=$true
+  Write-WidgetSupervisorJson (Join-Path $script:dataDir 'update-status.json') @{phase='unpublished';message='stored by 1.0.0'}
+  $script:updateLastTick=0;Tick-WidgetUpdater $now
+  Assert ($script:startedModes-contains 'automatic') 'a status stored by 1.0.0 does not block later automatic checks'
+  Write-WidgetSupervisorJson (Join-Path $script:dataDir 'update-status.json') @{phase='source'}
+  $script:startedModes.Clear();$script:updateLastTick=0;Tick-WidgetUpdater $now
+  Assert (!$script:startedModes.Count) 'a source checkout is never updated automatically'
   Write-Output ("All $checks isolated Windows updater assertions passed.")
 } finally {
   Assert-WidgetUpdateChildPath $testRoot ([IO.Path]::GetTempPath())

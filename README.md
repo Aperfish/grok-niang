@@ -10,7 +10,7 @@
 
 | 第一页：自家模型 | 再点一下：其他模型 | Premium：每周额度 |
 | :---: | :---: | :---: |
-| ![自家模型和总额度](docs/page-1.png) | ![其他模型和总额度](docs/page-2.png) | ![Premium 的每周额度](docs/premium.png) |
+| ![自家模型和总额度](https://raw.githubusercontent.com/Aperfish/grok-niang/main/docs/page-1.png) | ![其他模型和总额度](https://raw.githubusercontent.com/Aperfish/grok-niang/main/docs/page-2.png) | ![Premium 的每周额度](https://raw.githubusercontent.com/Aperfish/grok-niang/main/docs/premium.png) |
 
 截图里的数字是示例。
 
@@ -49,11 +49,18 @@
 
 右键角色，选「更换形象」，添加一张透明背景的 PNG 就行。想替换内置图片，就覆盖 `grok-niang-usage/assets/grok-niang.png`。
 
+## 更新
+
+挂件每天检查一次本项目的 GitHub Releases，有新版本时下载、核对校验值，等挂件空闲再安装；安装失败会恢复到上一版。右键角色可以手动检查，也可以关闭自动更新。
+
+1.0.0 没有这个功能，需要手动换一次新版：先双击旧文件夹里的「停用Grok娘.cmd」，再删除旧文件夹，然后安装新版。设置和登录会保留。
+
 ## 隐私
 
 - 登录在挂件自己的小浏览器里进行，数据只存在本机的 `%LOCALAPPDATA%\GrokNiangUsage`。挂件的程序看不到你的密码。
 - 挂件不读取 Grok Build 保存的登录凭证。
 - 查询额度时只访问 `https://cursor.com/api/usage-summary`。
+- 检查更新时只访问 GitHub，不发送账号信息。关闭自动更新后不会自动访问。
 - 结束提醒只记录时间和哈希后的编号，不记录对话内容。
 
 额度接口不是公开文档里的接口，以后可能变化。读不出来时，挂件会显示原因，不会显示猜测的数字。

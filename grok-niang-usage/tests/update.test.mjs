@@ -11,6 +11,7 @@ import {spawn,spawnSync} from 'node:child_process';
 import {compareVersions,versionParts,selectRelease,verifyHash,inspectZip,validatePackage,extractPackage,validateExtractedPackage,safeZipName,allowedUrl,download,runUpdate,acquireUpdateLock,updatePreferences,checkDue,installIdle,DAY,releaseSource,releaseApi} from '../runtime/update.mjs';
 import {requestRefresh} from '../runtime/refresh-client.mjs';
 
+const shippedSource=releaseSource.repository;
 const required=JSON.parse(fs.readFileSync(new URL('../runtime/install-files.json',import.meta.url),'utf8'));
 function crc(bytes){let value=0xffffffff;for(const byte of bytes){value^=byte;for(let bit=0;bit<8;bit++)value=(value>>>1)^((value&1)?0xedb88320:0);}return (value^0xffffffff)>>>0;}
 export function zipFixture(files,{mode=0x8000,compressed=false,expandedOverride}={}) {
@@ -58,7 +59,7 @@ test('without a release repository nothing is requested, and GPT-Niang is never 
     assert.throws(()=>allowedUrl('https://api.github.com/repos/T7moris/GPT-Niang/releases/latest',{api:true}));
   }finally{releaseSource.repository='example/grok-niang';}
   const source=fs.readFileSync(new URL('../runtime/update.mjs',import.meta.url),'utf8');
-  assert.match(source,/repository:null/);assert.doesNotMatch(source,/T7moris/);
+  assert.equal(shippedSource,'Aperfish/grok-niang');assert.doesNotMatch(source,/T7moris/);
 });
 test('only the bundled WebView2 libraries may be native files',()=>{
   safeZipName('root/grok-niang-usage/runtime/webview2/x64/WebView2Loader.dll');

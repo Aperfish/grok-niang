@@ -4,5 +4,8 @@
 *.wav -text
 *.dll -text
 grok-niang-usage/tests export-ignore
+# The updater treats unknown items beside the program folder as the user's own
+# files and refuses to replace them, so a package must not contain any.
+docs export-ignore
 .gitattributes export-ignore
 .gitignore export-ignore

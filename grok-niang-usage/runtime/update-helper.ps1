@@ -146,7 +146,8 @@ function Wait-WidgetUpdateIdle($Journal) {
     Start-Sleep -Milliseconds 500
   }
 }
-function Wait-WidgetUpdatedHealth($Journal,[ValidateRange(1,2147483647)][int]$TimeoutMilliseconds=30000) {
+function Wait-WidgetUpdatedHealth($Journal,[ValidateRange(1,2147483647)][int]$TimeoutMilliseconds=180000) {
+  # The first start compiles its helpers and can take minutes on a busy computer.
   $config=Read-WidgetUpdateJson (Join-Path $Journal.appDir 'installation.json')
   Assert-WidgetHostPlugin $config
   $installedAt=([DateTime]$Journal.installStartedAt).ToUniversalTime()

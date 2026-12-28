@@ -16,5 +16,5 @@ Grok娘（Grok-Niang）是一个非官方的桌面挂件，与 xAI、Anysphere�
 - 跟随 Grok Build（Cursor）窗口，不再识别 ChatGPT / Codex。
 - 额度来自 cursor.com 的用量摘要，分「自家模型、其他模型、总额度」显示。
 - 结束提醒来自 Grok Build 的 `stop` 钩子，以本地插件安装，不需要 Codex CLI。
-- 在线更新默认关闭，新版本请从本项目的 GitHub 页面下载。
+- 在线更新只使用本项目自己的 GitHub Releases。
 - 没有沿用 GPT-Niang 的龙娘图片。那些图片不在 MIT 授权范围内。
