@@ -40,7 +40,7 @@ function Update-WidgetUpdateMenu {
     'rolled-back' {'更新失败，已恢复上一版'}
     'failed' {'更新失败：'+$state.message}
     'source' {'源码目录请使用 Git 更新'}
-    'unpublished' {'尚未发布正式版，暂无更新可检查'}
+    'unpublished' {'这个版本没有开启在线更新，请到 GitHub 查看新版'}
     'rate-limited' {'GitHub 限流，稍后再检查'}
     'current' {'已是最新正式版'}
     'cancelled' {'自动更新已关闭'}

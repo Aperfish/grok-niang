@@ -14,7 +14,7 @@
 - `runtime/supervisor.ps1`：打开 Grok Build 时自动显示挂件。
 - `runtime/update.mjs`：在线更新。设置 `releaseSource.repository` 之前不会联网。
 
-测试：
+测试（安装包里没有测试文件，请使用源码仓库）：
 
 ```powershell
 npm test

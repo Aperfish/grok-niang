@@ -289,7 +289,7 @@ async function performUpdate(config,{mode='manual',agentDir=config.updateAgent??
   const stateFile=path.join(config.dataDir,'update-status.json');
   const state=read(stateFile)??{};const report=value=>atomicJson(stateFile,Object.assign(state,value));
   if(isGitCheckout(config.appDir)){report({phase:'source',message:'源码目录请使用 Git 更新，或另行安装 Release。'});return;}
-  if(!releaseSource.repository && mode!=='cleanup'){report({phase:'unpublished',message:'Grok 娘还没有发布正式版。'});return;}
+  if(!releaseSource.repository && mode!=='cleanup'){report({phase:'unpublished',message:'这个版本没有开启在线更新，请到 GitHub 查看新版。'});return;}
   if(Date.now()<(state.retryAfterAt??0)){report({phase:'rate-limited',message:'GitHub 限流，请在允许重试的时间之后检查。'});return;}
   if(automatic && (!updatePreferences(config.dataDir).automatic || (mode==='automatic' && Date.now()<(state.nextCheckAt??0))))return;
   let lock,jobDir;

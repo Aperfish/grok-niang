@@ -23,8 +23,8 @@
 
 ## 安装
 
-1. 在本页点「Code → Download ZIP」下载并解压，把整个文件夹放在一个固定位置，之后不要移动。
-2. 双击「安装Grok娘.cmd」。
+1. 从 [Releases](https://github.com/Aperfish/grok-niang/releases/latest) 下载 `grok-niang-usage-widget-v*-windows.zip` 并解压，把整个文件夹放在一个固定位置，之后不要移动。
+2. 双击「安装Grok娘.cmd」。文件没有数字签名，如果 Windows 提示「已保护你的电脑」，点「更多信息 → 仍要运行」。
 3. 打开 Grok Build，角色会出现在窗口右下角。
 4. 点角色，再点气泡，在弹出的窗口里登录和 Grok Build 相同的账号。只需要登录一次。
 
