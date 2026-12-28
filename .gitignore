@@ -1,0 +1,9 @@
+**/installation.json
+**/settings.json
+**/preview.png
+**/*-status.json
+**/*.flag
+**/*.tmp
+**/node_modules/
+dist/
+*.zip
