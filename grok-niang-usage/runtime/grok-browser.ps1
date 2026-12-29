@@ -7,7 +7,8 @@ param(
   [int]$TimeoutSeconds=45
 )
 # Grok娘的小浏览器（Microsoft Edge WebView2）。
-#  fetch  ：后台读取 cursor.com 的额度摘要（只读，页面脚本关闭，不自动处理网页验证）
+#  fetch  ：后台读取 cursor.com 的额度摘要；与 grok.com 共用的套餐再读 grok.com 的每周用量
+#           （只读，读取时页面脚本关闭，不自动处理网页验证）
 #  login  ：打开可见的登录窗口，用户自己登录一次
 #  logout ：清除这个小浏览器里的登录状态
 #  check  ：检查 WebView2 运行时与组件
@@ -188,7 +189,19 @@ try{
     }
     # fetch
     $usage=$session.Get('https://cursor.com/api/usage-summary',$timeout)
-    Write-BrowserResult @{ok=$true;runtimeVersion=$runtime;requests=@{usage=(ConvertTo-RequestRecord $usage)}}
+    $requests=@{usage=(ConvertTo-RequestRecord $usage)}
+    # Keep this list in step with unifiedPlans in runtime/plan.mjs.
+    $unifiedPlans='premium|plus|super|unified_ultra'
+    if($usage.Status-eq 200 -and $usage.Body-match ('membershipType\\?"\s*:\s*\\?"('+$unifiedPlans+')\\?"')){
+      $weeklyUrl='https://grok.com/dashboard/api/dashboard/v2/usage-status?scope=user'
+      $weekly=$session.Get($weeklyUrl,20000)
+      # No grok.com session yet, or it has ended: let cursor.com renew it once.
+      if(!$weekly.CfMitigated -and ($weekly.Status-in @(401,403) -or ($weekly.Status-ge 300 -and $weekly.Status-lt 400))){
+        if($session.OpenGrokSession(20000)){$weekly=$session.Get($weeklyUrl,20000)}
+      }
+      $requests.weekly=ConvertTo-RequestRecord $weekly
+    }
+    Write-BrowserResult @{ok=$true;runtimeVersion=$runtime;requests=$requests}
     exit 0
   }finally{if($session){$session.Dispose()}}
 }catch{

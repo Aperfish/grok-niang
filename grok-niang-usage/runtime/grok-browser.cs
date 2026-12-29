@@ -78,6 +78,13 @@ public static class GrokNiangWeb {
     if (task.IsCanceled) throw new OperationCanceledException(step + " was cancelled");
   }
 
+  // The only other site quota reads may use, for plans shared with grok.com.
+  public static bool IsGrokDashboard(string url) {
+    Uri uri;
+    return Uri.TryCreate(url ?? "", UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort &&
+      string.Equals(uri.Host, "grok.com", StringComparison.OrdinalIgnoreCase) && (uri.AbsolutePath + "/").StartsWith("/dashboard/", StringComparison.OrdinalIgnoreCase);
+  }
+
   public static bool IsCursorHost(string url) {
     Uri uri;
     if (!Uri.TryCreate(url ?? "", UriKind.Absolute, out uri)) return false;
@@ -147,12 +154,12 @@ public sealed class GrokNiangWebSession : IDisposable {
     return string.Equals(x.GetLeftPart(UriPartial.Query), y.GetLeftPart(UriPartial.Query), StringComparison.OrdinalIgnoreCase);
   }
 
-  // One top-level GET of a cursor.com API address. The response body is taken
+  // One top-level GET of a cursor.com or grok.com dashboard API address. The response body is taken
   // from the network response itself (not from a rendered page).
   public GrokNiangResponse Get(string url, int timeoutMs) {
     GrokNiangResponse result = new GrokNiangResponse();
     result.Url = url;
-    if (!GrokNiangWeb.IsCursorHost(url)) { result.Error = "refused: not cursor.com"; return result; }
+    if (!GrokNiangWeb.IsCursorHost(url) && !GrokNiangWeb.IsGrokDashboard(url)) { result.Error = "refused: not a quota site"; return result; }
     bool navigationDone = false;
     bool responseSeen = false;
     Task<Stream> content = null;
@@ -210,6 +217,37 @@ public sealed class GrokNiangWebSession : IDisposable {
       core.NavigationCompleted -= onNavigation;
     }
     return result;
+  }
+
+  // cursor.com sends accounts with a shared plan on to grok.com and signs them in
+  // there. That page needs its own scripts, so they are on only until grok.com
+  // is reached; the page itself is then stopped, not used.
+  public bool OpenGrokSession(int timeoutMs) {
+    // The refused grok.com reply may still be the current page: only count
+    // grok.com after cursor.com has been shown.
+    bool left = false, reached = false, ended = false;
+    EventHandler<CoreWebView2SourceChangedEventArgs> onSource = delegate {
+      if (GrokNiangWeb.IsCursorHost(core.Source)) left = true;
+      else if (left && GrokNiangWeb.IsGrokDashboard(core.Source)) { reached = true; ended = false; }
+    };
+    EventHandler<CoreWebView2NavigationCompletedEventArgs> onEnd = delegate { ended = true; };
+    core.SourceChanged += onSource;
+    core.NavigationCompleted += onEnd;
+    core.Settings.IsScriptEnabled = true;
+    controller.IsVisible = true;
+    try {
+      core.Navigate("https://cursor.com/dashboard/usage");
+      return GrokNiangWeb.Pump(delegate { return reached; }, timeoutMs);
+    } finally {
+      core.Stop();
+      // Let the stopped page report its end, so the next read does not take
+      // that for its own.
+      GrokNiangWeb.Pump(delegate { return ended; }, 3000);
+      core.SourceChanged -= onSource;
+      core.NavigationCompleted -= onEnd;
+      controller.IsVisible = false;
+      core.Settings.IsScriptEnabled = false;
+    }
   }
 
   public void SignOut(int timeoutMs) {

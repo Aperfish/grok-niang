@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
-import {identifyPlan,isWeeklyPlan} from './plan.mjs';
+import {identifyPlan,isUnifiedPlan} from './plan.mjs';
 
-// cursor.com is read through the widget's own signed-in WebView2 profile
+// cursor.com, and grok.com for plans shared with it, are read through the widget's own signed-in WebView2 profile
 // (runtime/grok-browser.ps1). This module only turns that raw reply into a
 // quota snapshot; it never sees session cookies, and Grok Build's own stored
 // credentials are never opened.
@@ -15,7 +15,8 @@ export const errorMessages={
   NOT_LOGGED_IN:'还没有登录，点气泡打开登录窗口',
   CHALLENGE:'需要网页验证，点气泡打开窗口完成',
   RATE_LIMITED:'查询太频繁，请稍后再刷新',
-  NETWORK:'连不上 cursor.com，请检查网络或代理',
+  GROK_LOGIN:'没能读取 grok.com 的每周用量，请在右键菜单的账号里退出，再重新登录',
+  NETWORK:'连不上额度服务，请检查网络或代理',
   SERVER:'额度服务暂时异常，请稍后再刷新',
   NO_WEBVIEW2:'缺少 Microsoft Edge WebView2 运行时，请先安装',
   NO_SDK:'挂件文件不完整（缺少 WebView2 组件），请重新安装',
@@ -49,25 +50,36 @@ export function resetSeconds(value) {
 export function normalizeSummary(summary,{now=Date.now(),accountKey=null}={}) {
   const personal=summary?.individualUsage,plan=personal?.plan;
   if(!summary || typeof summary!=='object' || Array.isArray(summary) || (!personal && !summary.membershipType))return failure('INVALID',{accountKey});
-  const identity=identifyPlan(summary.membershipType),weekly=isWeeklyPlan(identity.plan);
-  const resetsAt=weekly?null:resetSeconds(summary.billingCycleEnd),startsAt=resetSeconds(summary.billingCycleStart);
-  const minutes=weekly?10080:resetsAt && startsAt && resetsAt>startsAt?Math.round((resetsAt-startsAt)/60):null;
+  const resetsAt=resetSeconds(summary.billingCycleEnd),startsAt=resetSeconds(summary.billingCycleStart);
+  const minutes=resetsAt && startsAt && resetsAt>startsAt?Math.round((resetsAt-startsAt)/60):null;
   const windows=[];
   const add=(kind,label,used,extra={})=>{if(used!==null)windows.push({kind,label,minutes,used:round(used),remaining:round(100-used),resetsAt,...extra});};
   if(plan && plan.enabled!==false){
     const used=cents(plan.used),limit=cents(plan.limit);
     // Prefer the service's own percentage; derive it only when it is absent.
     const total=percent(plan.totalPercentUsed)??(used!==null && limit>0?Math.min(100,100*used/limit):null);
-    add('included',weekly?'每周额度':'总额度',total,limit>0?{usedCents:used,limitCents:limit}:{});
+    add('included','总额度',total,limit>0?{usedCents:used,limitCents:limit}:{});
     add('first-party','自家模型',percent(plan.autoPercentUsed));
     add('third-party','其他模型',percent(plan.apiPercentUsed));
   }
   const demand=personal?.onDemand;
   const onDemand=demand?.enabled===true?{usedCents:cents(demand.used),limitCents:cents(demand.limit)}:null;
-  const result={ok:windows.length>0,queryOk:true,source:'cursor.com',observedAt:now,...identity,period:weekly?'weekly':'cycle',
+  const result={ok:windows.length>0,queryOk:true,source:'cursor.com',observedAt:now,...identifyPlan(summary.membershipType),period:'cycle',
     unlimited:summary.isUnlimited===true,windows,onDemand,accountKey,clearPrevious:windows.length===0 || !accountKey};
   if(!windows.length){result.errorCode='NO_WINDOWS';result.error=result.unlimited?'当前套餐不限量':errorMessages.NO_WINDOWS;}
   return result;
+}
+
+// Reply of GET https://grok.com/dashboard/api/dashboard/v2/usage-status?scope=user. These
+// plans have one weekly limit; other models are paid from separate credits.
+export function normalizeWeekly(value,plan,{now=Date.now(),accountKey=null}={}) {
+  if(!value || typeof value!=='object' || Array.isArray(value))return failure('INVALID',{accountKey});
+  const weekly=value.weeklyIncludedUsage,used=cents(weekly?.usedCents),limit=cents(weekly?.budgetCents);
+  if(used===null || !(limit>0))return {...failure('NO_WINDOWS',{accountKey}),...identifyPlan(plan)};
+  const percentUsed=round(Math.min(100,100*used/limit)),resetsAt=resetSeconds(weekly.resetsAt);
+  return {ok:true,queryOk:true,source:'grok.com',observedAt:now,...identifyPlan(plan),period:'weekly',unlimited:false,
+    windows:[{kind:'included',label:'每周额度',minutes:10080,used:percentUsed,remaining:round(100-percentUsed),resetsAt,usedCents:used,limitCents:limit}],
+    onDemand:null,accountKey,clearPrevious:!accountKey};
 }
 
 function requestText(request) {
@@ -80,18 +92,27 @@ function requestText(request) {
 export function normalizeBundle(bundle,{now=Date.now(),accountKey=null}={}) {
   if(!bundle || typeof bundle!=='object')return failure('BROWSER_ERROR',{accountKey});
   if(bundle.errorCode)return failure(bundle.errorCode,{accountKey,detail:bundle.error});
-  const request=bundle.requests?.usage;
-  if(!request)return failure('BROWSER_ERROR',{accountKey});
+  const summary=readReply(bundle.requests?.usage,{accountKey,signedOut:'NOT_LOGGED_IN'});
+  if(summary.failed)return summary.failed;
+  if(summary.value?.error==='not_authenticated')return failure('NOT_LOGGED_IN',{accountKey});
+  const plan=identifyPlan(summary.value?.membershipType).plan;
+  if(!isUnifiedPlan(plan))return normalizeSummary(summary.value,{now,accountKey});
+  // Never fall back to the summary here: its 0 used would look like a real number.
+  const weekly=readReply(bundle.requests?.weekly,{accountKey,signedOut:'GROK_LOGIN'});
+  return weekly.failed??normalizeWeekly(weekly.value,plan,{now,accountKey});
+}
+function readReply(request,{accountKey,signedOut}) {
+  const code=(errorCode,detail)=>({failed:failure(errorCode,{accountKey,detail})});
+  if(!request)return code('BROWSER_ERROR');
   const status=Number.isSafeInteger(request.status)?request.status:0,text=requestText(request).trim();
-  if(!status)return failure(request.error==='TIMEOUT'?'TIMEOUT':'NETWORK',{accountKey,detail:request.error});
-  if(status===401)return failure('NOT_LOGGED_IN',{accountKey});
-  if(request.cfMitigated || (status===403 && /text\/html/i.test(request.contentType??'')))return failure('CHALLENGE',{accountKey});
-  if(status===403)return failure('NOT_LOGGED_IN',{accountKey});
-  if(status===429)return failure('RATE_LIMITED',{accountKey});
-  if(status>=500)return failure('SERVER',{accountKey});
-  let summary;try{summary=JSON.parse(text);}catch{return failure('INVALID',{accountKey,detail:'HTTP '+status});}
-  if(summary?.error==='not_authenticated')return failure('NOT_LOGGED_IN',{accountKey});
-  return normalizeSummary(summary,{now,accountKey});
+  if(!status)return code(request.error==='TIMEOUT'?'TIMEOUT':'NETWORK',request.error);
+  if(status===401 || (status>=300 && status<400))return code(signedOut);
+  if(request.cfMitigated || (status===403 && /text\/html/i.test(request.contentType??'')))return code('CHALLENGE');
+  if(status===403)return code(signedOut);
+  if(status===429)return code('RATE_LIMITED');
+  if(status>=500)return code('SERVER');
+  if(status!==200)return code('INVALID','HTTP '+status);
+  try{return {value:JSON.parse(text)};}catch{return code('INVALID','HTTP '+status);}
 }
 
 // Each sign-in writes a random id. It ties a snapshot to one sign-in without

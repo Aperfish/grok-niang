@@ -41,7 +41,7 @@
 
 额度分两页，每页两排：上排是 **自家模型**（Grok 与 Cursor 自家模型）或 **其他模型**，下排都是 **总额度**。鼠标停在气泡上可以看到已用比例、重置时间和超额用量。每 5 分钟自动刷新一次。
 
-**Premium 套餐**按周计算，所以下排写的是「每周额度」。cursor.com 的用量摘要没有提供每周重置的具体时间，挂件只写「每周重置」，准确日期请看 Grok Build 自己的用量面板。
+**Premium、Plus、Super 和新版 Ultra** 与 grok.com 共用一份每周额度，挂件只显示一排「每周额度」和它的重置时间，和 Grok Build 用量面板里的数字相同。其他模型从额外额度扣费，不在这里显示。目前只用 Premium 账号实际验证过。
 
 「回答结束提醒」默认关闭，在右键菜单里打开。
 
@@ -59,7 +59,7 @@
 
 - 登录在挂件自己的小浏览器里进行，数据只存在本机的 `%LOCALAPPDATA%\GrokNiangUsage`。挂件的程序看不到你的密码。
 - 挂件不读取 Grok Build 保存的登录凭证。
-- 查询额度时只访问 `https://cursor.com/api/usage-summary`。
+- 查询额度时访问 `https://cursor.com/api/usage-summary`。Premium 等与 grok.com 共用的套餐，还会访问 `https://grok.com/dashboard/api/dashboard/v2/usage-status`；第一次访问或登录过期时，会打开 cursor.com 的用量页，由它带到 grok.com 完成登录，中间会经过它们自己的登录网站。
 - 检查更新时只访问 GitHub，不发送账号信息。关闭自动更新后不会自动访问。
 - 结束提醒只记录时间和哈希后的编号，不记录对话内容。
 

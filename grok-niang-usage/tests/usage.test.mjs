@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {normalizeSummary,normalizeBundle,readUsage,sessionKey,freshness,STALE_MS} from '../runtime/usage.mjs';
 import {mergeUsageSnapshot} from '../runtime/refresh-queue.mjs';
+import {unifiedPlans} from '../runtime/plan.mjs';
 
 const now=Date.parse('2026-12-28T00:00:00Z');
 const summary=(plan={},extra={})=>({billingCycleStart:'2026-12-26T06:05:31Z',billingCycleEnd:'2027-01-26T06:05:31Z',membershipType:'free',
@@ -21,13 +22,29 @@ test('the three quota rows, plan and shared reset time are read from the summary
   assert.deepEqual(result.windows.map(w=>[w.kind,w.used,w.remaining]),[['included',13,87],['first-party',26,74],['third-party',0,100]]);
   assert.ok(result.windows.every(w=>w.resetsAt===Date.parse('2027-01-26T06:05:31Z')/1000));
 });
-// Shape of a signed-in reply for a new Premium subscription (2026-12-28).
-test('a Premium reply is weekly and never shows the month end as its reset',()=>{
-  const r=normalizeSummary({billingCycleStart:'2026-12-01T00:00:00.000Z',billingCycleEnd:'2027-01-01T00:00:00.000Z',membershipType:'premium',limitType:'user',isUnlimited:false,
-    individualUsage:{plan:{enabled:true,used:0,limit:4615,remaining:4615,breakdown:{included:0,bonus:0,total:0},autoPercentUsed:0,apiPercentUsed:0,totalPercentUsed:0},onDemand:{enabled:false,used:0,limit:null,remaining:null}},teamUsage:{}},{accountKey:'k'});
-  assert.equal(r.planLabel,'Premium');assert.equal(r.planKnown,true);assert.equal(r.onDemand,null);
-  assert.deepEqual(r.windows.map(w=>[w.label,w.remaining,w.resetsAt]),[['每周额度',100,null],['自家模型',100,null],['其他模型',100,null]]);
-  assert.equal(r.period,'weekly');assert.ok(r.windows.every(w=>w.minutes===10080));
+// Shapes of the signed-in replies for a Premium subscription (2026-12-29).
+const premium={billingCycleStart:'2026-12-01T00:00:00.000Z',billingCycleEnd:'2027-01-01T00:00:00.000Z',membershipType:'premium',limitType:'user',isUnlimited:false,
+  individualUsage:{plan:{enabled:true,used:0,limit:4615,remaining:4615,autoPercentUsed:0,apiPercentUsed:0,totalPercentUsed:0},onDemand:{enabled:false,used:0,limit:null,remaining:null}},teamUsage:{}};
+const weeklyStatus={availability:'available',monthlyUsage:{usedCents:0,limitCents:null,periodStart:'2026-12-01T00:00:00.000Z',resetsAt:'2027-01-01T00:00:00.000Z'},weeklyIncludedStatus:{status:'metered'},
+  weeklyIncludedUsage:{usedCents:100,budgetCents:4615,resetCounter:3,periodStart:'2026-12-28T14:56:08.035Z',resetsAt:'2027-01-04T14:56:08.035Z'},weeklyIncludedUsageByProduct:[{product:'cursor',cents:15}]};
+const premiumReply=(status,body,extra)=>{const bundle=reply(200,premium);if(status!==undefined)bundle.requests.weekly=reply(status,body,extra).requests.usage;return bundle;};
+test('a Premium plan shows the weekly limit of grok.com with its own reset time',()=>{
+  const r=normalizeBundle(premiumReply(200,weeklyStatus),{now,accountKey:'k'});
+  assert.equal(r.ok,true);assert.equal(r.planLabel,'Premium');assert.equal(r.period,'weekly');assert.equal(r.source,'grok.com');
+  assert.deepEqual(r.windows.map(w=>[w.label,w.used,w.remaining,w.resetsAt,w.minutes]),[['每周额度',2.2,97.8,Math.floor(Date.parse('2027-01-04T14:56:08Z')/1000),10080]]);
+  assert.equal(normalizeBundle(premiumReply(200,{...weeklyStatus,weeklyIncludedUsage:{usedCents:9000,budgetCents:4615,resetsAt:null}}),{now,accountKey:'k'}).windows[0].remaining,0);
+});
+test("cursor.com's 0 used is never shown when the weekly limit cannot be read",()=>{
+  const code=(...args)=>{const r=normalizeBundle(premiumReply(...args),{now,accountKey:'k'});assert.equal(r.ok,false);assert.deepEqual(r.windows,[]);return r.errorCode;};
+  assert.equal(code(),'BROWSER_ERROR');assert.equal(code(401,''),'GROK_LOGIN');assert.equal(code(302,''),'GROK_LOGIN');assert.equal(code(403,'{}'),'GROK_LOGIN');
+  assert.equal(code(0,''),'NETWORK');assert.equal(code(503,''),'SERVER');assert.equal(code(200,'<html>'),'INVALID');assert.equal(code(400,'{"message":"An error occurred"}'),'INVALID');
+  assert.equal(code(200,{availability:'unavailable'}),'NO_WINDOWS');assert.equal(code(200,{weeklyIncludedUsage:{usedCents:0,budgetCents:0}}),'NO_WINDOWS');
+  const good=normalizeBundle(premiumReply(200,weeklyStatus),{now,accountKey:'k'});
+  assert.equal(mergeUsageSnapshot(good,normalizeBundle(premiumReply(401,''),{now,accountKey:'k'})).windows[0].remaining,97.8);
+});
+test('the browser helper asks grok.com for the same plans',()=>{
+  const helper=fs.readFileSync(new URL('../runtime/grok-browser.ps1',import.meta.url),'utf8');
+  assert.equal(/\$unifiedPlans='([^']+)'/.exec(helper)[1],unifiedPlans.join('|'));
 });
 test('a missing percentage is never invented',()=>{
   const missing=normalizeSummary(summary({autoPercentUsed:undefined,apiPercentUsed:'12',totalPercentUsed:undefined,limit:0}),{now,accountKey:'k'});

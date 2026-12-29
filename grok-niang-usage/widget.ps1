@@ -689,7 +689,7 @@ function Update-QuotaReset([long]$Now){
   $tip=$null
   if(!$script:status){$text='等待额度数据'}
   elseif(!@($script:status.windows).Count){$text=''}
-  elseif($timestamp-le 0 -and $script:status.period-eq 'weekly'){$text='每周重置';$tip='cursor.com 没有提供每周重置的具体时间，可在 Grok Build 的用量面板查看'}
+  elseif($timestamp-le 0 -and $script:status.period-eq 'weekly'){$text='每周重置';$tip='没有取得每周重置的具体时间，可在 Grok Build 的用量面板查看'}
   elseif($timestamp-le 0){$text='未提供重置时间'}
   else{
     $text=Format-ResetDisplay $timestamp $Now
@@ -738,6 +738,9 @@ function Update-Quota {
   $script:ui.Status.ToolTip=$script:ui.Status.Text
   $headerState=if(!$script:status){'正在读取'}elseif(Test-WidgetNeedsLogin){'需要登录'}elseif(!$script:status.ok){'暂无法读取'}elseif($script:status.error -or $age-gt 660){'上次剩余额度'}else{'剩余额度'}
   $planTitle=([string]$script:status.planLabel).Trim()
+  # The plan leads the title, as in Claude-Niang; the shorter wording keeps the
+  # longest plan name within the title's width.
+  if($planTitle -and $planTitle-ne '未知套餐' -and $script:status.ok){$headerState=$planTitle+' · '+$headerState.Replace('上次剩余额度','上次额度')}
   $script:ui.Header.Text=$headerState
   $script:ui.Header.ToolTip=if($script:status.planLabel){'当前套餐：'+$script:status.planLabel+' · 重置时间按本机时间显示'}else{'重置时间按本机时间显示'}
   Update-BubbleTooltip

@@ -25,5 +25,7 @@ Assert ((Get-FirstAccepted @('https://cursor.com/dashboard'))-eq 'https://cursor
 Assert ((Get-FirstAccepted ($leave+@('https://cursor.com/','https://cursor.com/pricing')))-eq '') 'Leaving the sign-in half way is not a sign-in'
 Assert ((Get-FirstAccepted ($leave+$return))-eq '') 'The check page itself is not the end'
 Assert ((Get-FirstAccepted ($leave+@('https://cursor.com/api/auth/callback?error=x','https://cursor.com/sign-in?error=x')))-eq '') 'A refused sign-in is not accepted'
+Assert ([GrokNiangWeb]::IsGrokDashboard('https://grok.com/dashboard/api/dashboard/v2/usage-status')) 'The weekly usage address is allowed'
+foreach($url in @('http://grok.com/dashboard','https://grok.com/','https://grok.com/dashboards','https://grok.com.example.org/dashboard','https://x.grok.com/dashboard','https://grok.com:8443/dashboard')){Assert (![GrokNiangWeb]::IsGrokDashboard($url)) ('Refused: '+$url)}
 Assert ((Get-FirstAccepted @('https://cursor.com.example.org/dashboard','http://cursor.com/dashboard','https://accounts.google.com/dashboard'))-eq '') 'Other hosts and plain HTTP are not accepted'
 Write-Output ('PASS: '+$checks+' sign-in recognition assertions')

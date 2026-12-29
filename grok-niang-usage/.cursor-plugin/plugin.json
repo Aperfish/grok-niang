@@ -1,6 +1,6 @@
 {
   "name": "grok-niang",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Grok娘额度挂件：显示 Grok Build（Cursor）账号的剩余额度，并在回答结束时提醒。",
   "license": "MIT",
   "keywords": ["grok-build", "cursor", "quota", "widget"]

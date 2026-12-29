@@ -107,7 +107,7 @@ try{
   $springClock=[DateTimeOffset]::Parse('2026-03-08T05:30:00Z').ToUnixTimeSeconds()
   $springReset=[DateTimeOffset]::Parse('2026-03-08T08:30:00Z').ToUnixTimeSeconds()
   Assert-Equal (Format-ResetTime $springReset $springClock ([TimeZoneInfo]::FindSystemTimeZoneById('Eastern Standard Time'))) '今日 04:30 重置' 'Daylight saving uses the reset date offset'
-  Set-Snapshot @{ok=$true;queryOk=$true;observedAt=$now;windows=$all}
+  Set-Snapshot @{ok=$true;queryOk=$true;observedAt=$now;planLabel='Pro';windows=$all}
   Apply-Scene
   Assert-Equal $script:ui.LiveDot.Visibility Collapsed 'Header status dot stays hidden when quota bubble opens'
   Assert-Equal $script:ui.TotalRow.Visibility Visible 'Included quota is visible'
@@ -233,7 +233,21 @@ try{
   Set-Snapshot @{ok=$true;queryOk=$true;observedAt=$now;planLabel='Pro';windows=$all;onDemand=@{usedCents=250;limitCents=$null}}
   $tip=$script:bubbleTooltipText.Text
   foreach($part in @('当前套餐：Pro','总额度：已用 25%，剩余 75%（$5.00 / $20.00）','自家模型：已用 10%，剩余 90%','其他模型：已用 0%，剩余 100%','超额用量：$2.50')){if(!$tip.Contains($part)){throw "Tooltip lacks: $part"}}
-  Assert-Equal $script:ui.Header.Text '剩余额度' 'Title stays compact'
+  Assert-Equal $script:ui.Header.Text 'Pro · 剩余额度' 'Title names the plan'
+  foreach($plan in @('Premium','Enterprise','Business','Pro 试用')){
+    foreach($state in @(@($true,'剩余额度'),@($false,'上次额度'))){
+      $snapshot=@{ok=$true;queryOk=$state[0];observedAt=$now;planLabel=$plan;windows=$all}
+      if(!$state[0]){$snapshot.error='查询超时'}
+      Set-Snapshot $snapshot
+      Assert-Equal $script:ui.Header.Text ($plan+' · '+$state[1]) 'Title names the plan and state'
+      $free=[Windows.Controls.TextBlock]::new();$free.Text=$script:ui.Header.Text;$free.FontSize=$script:ui.Header.FontSize;$free.FontWeight=$script:ui.Header.FontWeight;$free.FontFamily=$script:ui.Header.FontFamily
+      $free.Measure([Windows.Size]::new([double]::PositiveInfinity,[double]::PositiveInfinity))
+      if($free.DesiredSize.Width-gt $script:ui.Header.MaxWidth){throw ('Title is cut off: '+$free.Text+' '+$free.DesiredSize.Width)}
+    }
+  }
+  Set-Snapshot @{ok=$true;queryOk=$true;observedAt=$now;planLabel='未知套餐';windows=$all}
+  Assert-Equal $script:ui.Header.Text '剩余额度' 'An unknown plan is not named'
+  Set-Snapshot @{ok=$true;queryOk=$true;observedAt=$now;planLabel='Pro';windows=$all;onDemand=@{usedCents=250;limitCents=$null}}
   if(!$script:ui.Header.ToolTip.Contains('Pro')){throw 'Plan missing from title tooltip'}
 
   Set-Snapshot @{ok=$true;queryOk=$true;observedAt=$now;windows=@($total)}
