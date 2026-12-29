@@ -22,9 +22,10 @@ try {
   Assert-WidgetHostPlugin $config
   $link=(New-Object -ComObject WScript.Shell).CreateShortcut($config.startupShortcut)
   # Startup is an independent fallback if the scheduled action cannot run.
-  $link.TargetPath=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-  $link.Arguments=Get-WidgetAgentPowerShellArguments $config.updateAgent
-  $link.WorkingDirectory=Join-Path $env:WINDIR 'System32'
+  $entry=Get-WidgetAgentEntry $config.updateAgent -Startup
+  $link.TargetPath=$entry.Execute
+  $link.Arguments=$entry.Arguments
+  $link.WorkingDirectory=$entry.WorkingDirectory
   $link.WindowStyle=7
   $link.Description='Grok Niang: Grok Build quota widget'
   $link.Save()

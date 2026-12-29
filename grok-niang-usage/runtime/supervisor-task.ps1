@@ -45,6 +45,31 @@ function Get-WidgetAgentLegacyEncodedArguments([string]$AgentDir){
   $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
   return ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand '+$encoded)
 }
+function Test-WidgetScriptHost {
+  if(![IO.File]::Exists((Join-Path $env:WINDIR 'System32\wscript.exe')) -or ![Type]::GetTypeFromProgID('VBScript')){return $false}
+  foreach($hive in @('HKEY_LOCAL_MACHINE','HKEY_CURRENT_USER')){
+    if([Microsoft.Win32.Registry]::GetValue(($hive+'\Software\Microsoft\Windows Script Host\Settings'),'Enabled',1) -eq 0){return $false}
+  }
+  return $true
+}
+function Get-WidgetAgentEntry([string]$AgentDir,[switch]$Startup){
+  $system=Join-Path $env:WINDIR 'System32'
+  if(Test-WidgetScriptHost){
+    # Only the task must wait for and report the supervisor's exit code.
+    $scriptName=if($Startup){'agent-launch.vbs'}else{'agent-supervisor.vbs'}
+    return [pscustomobject]@{
+      Execute=(Join-Path $system 'wscript.exe')
+      Arguments=('"'+(Join-Path $AgentDir $scriptName)+'"')
+      WorkingDirectory=$(if($Startup){$system}else{$AgentDir})
+    }
+  }
+  # Keep the existing direct entry when Windows Script Host is unavailable.
+  return [pscustomobject]@{
+    Execute=(Join-Path $system 'WindowsPowerShell\v1.0\powershell.exe')
+    Arguments=(Get-WidgetAgentPowerShellArguments $AgentDir)
+    WorkingDirectory=$system
+  }
+}
 function Test-WidgetStartupShortcutIdentity {
   param([Parameter(Mandatory=$true)]$Shortcut,[Parameter(Mandatory=$true)][string]$AppDir)
   $expectedExecute=Join-Path $env:WINDIR 'System32\wscript.exe'
@@ -125,8 +150,10 @@ function Get-WidgetSupervisorInfo {
   $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $agent=if(Get-Command Get-WidgetUpdateAgentDir -ErrorAction SilentlyContinue){Get-WidgetUpdateAgentDir}else{Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'GrokNiangUsage\update-agent'}
   if($config.updateAgent -and [IO.Path]::GetFullPath($config.updateAgent)-ine $agent){throw 'Stable launcher path mismatch.'}
-  $stable=[bool]$config.updateAgent
-  [pscustomobject]@{AppDir=$root;DataDir=$data;Sid=$sid;TaskName=('Grok Niang Usage - '+$sid);TaskPath='\';Execute=$(if($stable){Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'}else{Join-Path $env:WINDIR 'System32\wscript.exe'});Arguments=$(if($stable){Get-WidgetAgentPowerShellArguments $agent}else{'"'+(Join-Path $root 'supervisor.vbs')+'"'});WorkingDirectory=$(if($stable){Join-Path $env:WINDIR 'System32'}else{$root});AgentDir=$agent}
+  $entry=if($config.updateAgent){Get-WidgetAgentEntry $agent}else{
+    [pscustomobject]@{Execute=(Join-Path $env:WINDIR 'System32\wscript.exe');Arguments=('"'+(Join-Path $root 'supervisor.vbs')+'"');WorkingDirectory=$root}
+  }
+  [pscustomobject]@{AppDir=$root;DataDir=$data;Sid=$sid;TaskName=('Grok Niang Usage - '+$sid);TaskPath='\';Execute=$entry.Execute;Arguments=$entry.Arguments;WorkingDirectory=$entry.WorkingDirectory;AgentDir=$agent}
 }
 
 function Resolve-WidgetSupervisorSid([string]$Identity){
@@ -146,13 +173,19 @@ function Assert-WidgetSupervisorTaskIdentity {
   $wscript=Join-Path $env:WINDIR 'System32\wscript.exe'
   $legacy=[IO.Path]::GetFullPath([string]$action.Execute)-ieq $wscript -and [string]$action.Arguments-ieq $legacyArguments -and [IO.Path]::GetFullPath([string]$action.WorkingDirectory).TrimEnd('\')-ieq $Info.AppDir
   $stableVbs=[IO.Path]::GetFullPath([string]$action.Execute)-ieq $wscript -and [string]$action.Arguments-ieq ('"'+(Join-Path $Info.AgentDir 'agent-supervisor.vbs')+'"') -and [IO.Path]::GetFullPath([string]$action.WorkingDirectory).TrimEnd('\')-ieq $Info.AgentDir
-  $legacyEncoded=[IO.Path]::GetFullPath([string]$action.Execute)-ieq $Info.Execute -and [string]$action.Arguments-ceq (Get-WidgetAgentLegacyEncodedArguments $Info.AgentDir) -and [IO.Path]::GetFullPath([string]$action.WorkingDirectory).TrimEnd('\')-in @($Info.WorkingDirectory,$Info.AgentDir)
-  $current=[IO.Path]::GetFullPath([string]$action.Execute)-ieq $Info.Execute -and [string]$action.Arguments-ceq $Info.Arguments -and [IO.Path]::GetFullPath([string]$action.WorkingDirectory).TrimEnd('\')-ieq $Info.WorkingDirectory
-  if(($current-or $stableVbs-or $legacyEncoded) -and $Info.WorkingDirectory-ine $Info.AppDir){
+  # Validate previous PowerShell entries independently of the preferred launcher.
+  $system=Join-Path $env:WINDIR 'System32'
+  $powerShell=Join-Path $system 'WindowsPowerShell\v1.0\powershell.exe'
+  $working=[IO.Path]::GetFullPath([string]$action.WorkingDirectory).TrimEnd('\')
+  $direct=[IO.Path]::GetFullPath([string]$action.Execute)-ieq $powerShell -and (
+    ([string]$action.Arguments-ceq (Get-WidgetAgentPowerShellArguments $Info.AgentDir) -and $working-ieq $system) -or
+    ([string]$action.Arguments-ceq (Get-WidgetAgentLegacyEncodedArguments $Info.AgentDir) -and $working-in @($system,$Info.AgentDir))
+  )
+  if($stableVbs -or $direct){
     $binding=Read-WidgetSupervisorBinding -AppDir $Info.AppDir -AgentDir $Info.AgentDir
     if($binding.sid-ne $Info.Sid -or [IO.Path]::GetFullPath($binding.appDir)-ine $Info.AppDir -or [IO.Path]::GetFullPath($binding.dataDir)-ine $Info.DataDir){throw 'Stable task binding mismatch.'}
   }
-  if(!($legacy -or $stableVbs -or $legacyEncoded -or $current)){throw 'Supervisor task action path mismatch.'}
+  if(!($legacy -or $stableVbs -or $direct)){throw 'Supervisor task action path mismatch.'}
 }
 
 function Get-WidgetSupervisorTask {
